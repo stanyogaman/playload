@@ -15,6 +15,7 @@ import { uploadFile } from './uploadFile.js'
 interface CreateS3AdapterArgs {
   acl?: 'private' | 'public-read'
   bucket: string
+  cacheControl?: string
   clientUploads?: ClientUploadsConfig
   config: AWS.S3ClientConfig
   getStorageClient: () => AWS.S3
@@ -25,6 +26,7 @@ interface CreateS3AdapterArgs {
 export function createS3Adapter({
   acl,
   bucket,
+  cacheControl,
   clientUploads,
   config,
   getStorageClient,
@@ -60,6 +62,7 @@ export function createS3Adapter({
         acl,
         bucket,
         buffer: file.buffer,
+        cacheControl,
         client: getStorageClient(),
         collectionPrefix: prefix,
         docPrefix: data.prefix,
