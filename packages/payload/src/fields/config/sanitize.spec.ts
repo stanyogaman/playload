@@ -1,13 +1,8 @@
+import type { CollectionConfig } from '../../collections/config/types.js'
 import type { Config } from '../../config/types.js'
-import type {
-  ArrayField,
-  Block,
-  BlocksField,
-  CheckboxField,
-  Field,
-  NumberField,
-  TextField,
-} from './types.js'
+import type { ArrayField, BlocksField, CheckboxField, Field, TextField } from './types.js'
+
+import { describe, expect, it } from 'vitest'
 
 import {
   DuplicateFieldName,
@@ -15,12 +10,38 @@ import {
   InvalidFieldRelationship,
   MissingFieldType,
 } from '../../errors/index.js'
+import { sanitizeConfig } from '../../config/sanitize.js'
 import { sanitizeFields } from './sanitize.js'
-import { CollectionConfig } from '../../index.js'
-import { describe, it, expect } from 'vitest'
 
 describe('sanitizeFields', () => {
-  const config = {} as Config
+  const config: Config = {
+    blocks: [
+      {
+        slug: 'block',
+        fields: [{ name: 'blockField', type: 'text' }],
+      },
+      {
+        slug: 'number',
+        fields: [{ name: 'testNumber', type: 'number' }],
+      },
+      {
+        slug: 'number-with-disabled-block-name',
+        admin: { disableBlockName: true },
+        fields: [{ name: 'testNumber', type: 'number' }],
+      },
+      {
+        slug: 'relationshipBlock',
+        fields: [
+          {
+            name: 'My Relationship',
+            type: 'relationship',
+            label: 'my-relationship',
+            relationTo: 'some-collection',
+          },
+        ],
+      },
+    ],
+  } as unknown as Config
   const collectionConfig = {} as CollectionConfig
 
   it('should throw on missing type field', async () => {
@@ -90,26 +111,8 @@ describe('sanitizeFields', () => {
       {
         name: 'blocks',
         type: 'blocks',
-        blocks: [
-          {
-            slug: 'block',
-            fields: [
-              {
-                name: 'blockField',
-                type: 'text',
-              },
-            ],
-          },
-          {
-            slug: 'block',
-            fields: [
-              {
-                name: 'blockField',
-                type: 'text',
-              },
-            ],
-          },
-        ],
+        // @ts-expect-error — testing runtime duplicate-slug guard
+        blocks: ['block', 'block'],
       },
     ]
 
@@ -226,17 +229,8 @@ describe('sanitizeFields', () => {
           {
             name: 'noLabelBlock',
             type: 'blocks',
-            blocks: [
-              {
-                slug: 'number',
-                fields: [
-                  {
-                    name: 'testNumber',
-                    type: 'number',
-                  },
-                ],
-              },
-            ],
+            // @ts-expect-error — BlocksField.blocks is BlockSlug[]
+            blocks: ['number'],
             label: false,
           },
         ]
@@ -291,12 +285,8 @@ describe('sanitizeFields', () => {
         {
           name: 'specialBlock',
           type: 'blocks',
-          blocks: [
-            {
-              slug: 'number',
-              fields: [{ name: 'testNumber', type: 'number' }],
-            },
-          ],
+          // @ts-expect-error — BlocksField.blocks is BlockSlug[]
+          blocks: ['number'],
         },
       ]
 
@@ -316,8 +306,6 @@ describe('sanitizeFields', () => {
         plural: 'Special Blocks',
         singular: 'Special Block',
       })
-
-      expect((sanitizedField.blocks[0].fields[0] as NumberField).label).toStrictEqual('Test Number')
     })
   })
 
@@ -356,23 +344,13 @@ describe('sanitizeFields', () => {
 
     it('should not throw on valid relationship inside blocks', async () => {
       const validRelationships = ['some-collection']
-      const relationshipBlock: Block = {
-        slug: 'relationshipBlock',
-        fields: [
-          {
-            name: 'My Relationship',
-            type: 'relationship',
-            label: 'my-relationship',
-            relationTo: 'some-collection',
-          },
-        ],
-      }
 
       const fields: Field[] = [
         {
           name: 'layout',
           type: 'blocks',
-          blocks: [relationshipBlock],
+          // @ts-expect-error — BlocksField.blocks is BlockSlug[]
+          blocks: ['relationshipBlock'],
           label: 'Layout Blocks',
         },
       ]
@@ -414,32 +392,21 @@ describe('sanitizeFields', () => {
       }).rejects.toThrow(InvalidFieldRelationship)
     })
 
-    it('should throw on invalid relationship inside blocks', async () => {
+    it('should throw on unregistered block slug inside blocks field', async () => {
       const validRelationships = ['some-collection']
-      const relationshipBlock: Block = {
-        slug: 'relationshipBlock',
-        fields: [
-          {
-            name: 'My Relationship',
-            type: 'relationship',
-            label: 'my-relationship',
-            relationTo: 'not-valid',
-          },
-        ],
-      }
-
       const fields: Field[] = [
         {
           name: 'layout',
           type: 'blocks',
-          blocks: [relationshipBlock],
+          // @ts-expect-error — BlocksField.blocks is BlockSlug[]
+          blocks: ['unregisteredBlock'],
           label: 'Layout Blocks',
         },
       ]
 
       await expect(async () => {
         await sanitizeFields({ config, collectionConfig, fields, validRelationships })
-      }).rejects.toThrow(InvalidFieldRelationship)
+      }).rejects.toThrow(/not registered in config\.blocks/)
     })
 
     it('should throw on empty relationTo array', async () => {
@@ -474,32 +441,21 @@ describe('sanitizeFields', () => {
       }).rejects.toThrow('has an empty relationTo array')
     })
 
-    it('should throw on empty relationTo array inside blocks', async () => {
+    it('should throw on inline block object inside blocks field', async () => {
       const validRelationships = ['some-collection']
-      const relationshipBlock: Block = {
-        slug: 'relationshipBlock',
-        fields: [
-          {
-            name: 'My Relationship',
-            type: 'relationship',
-            label: 'my-relationship',
-            relationTo: [],
-          },
-        ],
-      }
-
       const fields: Field[] = [
         {
           name: 'layout',
           type: 'blocks',
-          blocks: [relationshipBlock],
+          // @ts-expect-error — inline block objects are no longer allowed
+          blocks: [{ slug: 'relationshipBlock', fields: [] }],
           label: 'Layout Blocks',
         },
       ]
 
       await expect(async () => {
         await sanitizeFields({ config, collectionConfig, fields, validRelationships })
-      }).rejects.toThrow('has an empty relationTo array')
+      }).rejects.toThrow(/inline block definitions were removed/)
     })
 
     it('should defaultValue of checkbox to false if required and undefined', async () => {
@@ -535,25 +491,13 @@ describe('sanitizeFields', () => {
     })
   })
   describe('blocks', () => {
-    it('should maintain admin.blockName true after sanitization', async () => {
+    it('should accept a block slug referencing a block with admin.disableBlockName: true', async () => {
       const fields: Field[] = [
         {
           name: 'noLabelBlock',
           type: 'blocks',
-          blocks: [
-            {
-              slug: 'number',
-              admin: {
-                disableBlockName: true,
-              },
-              fields: [
-                {
-                  name: 'testNumber',
-                  type: 'number',
-                },
-              ],
-            },
-          ],
+          // @ts-expect-error — BlocksField.blocks is BlockSlug[]
+          blocks: ['number-with-disabled-block-name'],
           label: false,
         },
       ]
@@ -567,26 +511,21 @@ describe('sanitizeFields', () => {
         })
       )[0] as BlocksField
 
-      const sanitizedBlock = sanitizedField.blocks[0]
+      // After Task 3, blocks field stores slug strings; block config is in config.blocks
+      const registeredBlock = config.blocks?.find(
+        (b) => b.slug === 'number-with-disabled-block-name',
+      )
 
-      expect(sanitizedBlock.admin?.disableBlockName).toStrictEqual(true)
+      expect(sanitizedField.name).toStrictEqual('noLabelBlock')
+      expect(registeredBlock?.admin?.disableBlockName).toStrictEqual(true)
     })
-    it('should default admin.disableBlockName to true after sanitization', async () => {
+    it('should accept a block slug referencing a block without admin.disableBlockName', async () => {
       const fields: Field[] = [
         {
           name: 'noLabelBlock',
           type: 'blocks',
-          blocks: [
-            {
-              slug: 'number',
-              fields: [
-                {
-                  name: 'testNumber',
-                  type: 'number',
-                },
-              ],
-            },
-          ],
+          // @ts-expect-error — BlocksField.blocks is BlockSlug[]
+          blocks: ['number'],
           label: false,
         },
       ]
@@ -600,9 +539,11 @@ describe('sanitizeFields', () => {
         })
       )[0] as BlocksField
 
-      const sanitizedBlock = sanitizedField.blocks[0]
+      // After Task 3, blocks field stores slug strings; block config is in config.blocks
+      const registeredBlock = config.blocks?.find((b) => b.slug === 'number')
 
-      expect(sanitizedBlock.admin?.disableBlockName).toStrictEqual(undefined)
+      expect(sanitizedField.name).toStrictEqual('noLabelBlock')
+      expect(registeredBlock?.admin?.disableBlockName).toStrictEqual(undefined)
     })
   })
 
@@ -785,5 +726,108 @@ describe('sanitizeFields', () => {
 
       expect(sanitizedField.admin?.readOnly).toBeUndefined()
     })
+  })
+})
+
+describe('blocks field sanitization — slug-only enforcement', () => {
+  it('should throw when blockReferences key is present on a blocks field', async () => {
+    // blocks: [] is required by the current type definition (Block[]); the new guard fires on the
+    // *presence* of the blockReferences key regardless of blocks content.
+    const config: Config = {
+      secret: 'test',
+      blocks: [{ slug: 'hero', fields: [{ name: 'title', type: 'text' }] }],
+      collections: [
+        {
+          slug: 'posts',
+          fields: [
+            {
+              name: 'content',
+              type: 'blocks',
+              // @ts-expect-error — removed key, asserting runtime guard
+              blockReferences: ['hero'],
+              blocks: [],
+            },
+          ],
+        },
+      ],
+    }
+    await expect(sanitizeConfig(config)).rejects.toThrow(/blockReferences/)
+  })
+
+  it('should throw when an inline Block object appears in field.blocks', async () => {
+    const config: Config = {
+      secret: 'test',
+      collections: [
+        {
+          slug: 'posts',
+          fields: [
+            {
+              name: 'content',
+              type: 'blocks',
+              // @ts-expect-error — inline objects are no longer allowed
+              blocks: [{ slug: 'hero', fields: [{ name: 'title', type: 'text' }] }],
+            },
+          ],
+        },
+      ],
+    }
+    await expect(sanitizeConfig(config)).rejects.toThrow(/inline block definitions were removed/)
+  })
+
+  it('should throw when a slug in field.blocks is not registered in config.blocks', async () => {
+    const config: Config = {
+      secret: 'test',
+      blocks: [],
+      collections: [
+        {
+          slug: 'posts',
+          fields: [{ name: 'content', type: 'blocks', blocks: ['hero'] as any }],
+        },
+      ],
+    }
+    await expect(sanitizeConfig(config)).rejects.toThrow(/not registered in config\.blocks/)
+  })
+
+  it('should accept slug-only references that resolve to registered blocks', async () => {
+    const config: Config = {
+      secret: 'test',
+      blocks: [{ slug: 'hero', fields: [{ name: 'title', type: 'text' }] }],
+      collections: [
+        {
+          slug: 'posts',
+          fields: [{ name: 'content', type: 'blocks', blocks: ['hero'] as any }],
+        },
+      ],
+    }
+    const result = await sanitizeConfig(config)
+    expect(result.blocks).toHaveLength(1)
+    expect(result.blocks?.[0]?.slug).toBe('hero')
+
+    const collection = result.collections.find((c) => c.slug === 'posts')!
+    const field = collection.fields.find(
+      (f): f is Extract<typeof f, { type: 'blocks' }> => 'name' in f && f.name === 'content',
+    )!
+    expect(field).toBeDefined()
+    expect(field.type).toBe('blocks')
+  })
+
+  it('should throw when field.blocks contains duplicate slugs', async () => {
+    const config: Config = {
+      secret: 'test',
+      blocks: [{ slug: 'hero', fields: [{ name: 'title', type: 'text' }] }],
+      collections: [
+        {
+          slug: 'posts',
+          fields: [
+            {
+              name: 'content',
+              type: 'blocks',
+              blocks: ['hero', 'hero'] as any,
+            },
+          ],
+        },
+      ],
+    }
+    await expect(sanitizeConfig(config)).rejects.toThrow(/hero/)
   })
 })
