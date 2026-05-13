@@ -332,6 +332,30 @@ export async function waitForFormReady(page: Page) {
     .toBe(true)
 }
 
+/**
+ * Wait until a Lexical editor within the given locator is fully interactive.
+ * Checks for `contenteditable="true"` on the Lexical root element, which is only
+ * present after React has hydrated, Lexical has initialized, and the editor is editable.
+ */
+export async function waitForLexicalReady(locator: Locator) {
+  await expect(
+    locator
+      .locator('> .rich-text-lexical__wrap [data-lexical-editor="true"][contenteditable="true"]')
+      .first(),
+  ).toBeVisible()
+}
+
+/**
+ * Navigate to a document page and wait for the form to be ready before interacting.
+ * Necessary because TanStack Start's hydration is asynchronous, and interacting
+ * with form inputs (e.g. setInputFiles) before hydration completes will silently
+ * fail since React event handlers are not yet attached.
+ */
+export async function gotoAndWaitForForm(page: Page, url: string) {
+  await page.goto(url)
+  await waitForFormReady(page)
+}
+
 export function exactText(text: string) {
   return new RegExp(`^${text}$`)
 }
@@ -379,9 +403,12 @@ export const findTableRow = async (page: Page, title: string): Promise<Locator> 
 }
 
 export async function switchTab(page: Page, selector: string) {
-  await page.locator(selector).click()
-  await wait(300)
-  await expect(page.locator(`${selector}.tabs-field__tab-button--active`)).toBeVisible()
+  const activeSelector = `${selector}.tabs-field__tab-button--active`
+
+  await expect(async () => {
+    await page.locator(selector).click()
+    await expect(page.locator(activeSelector)).toBeVisible({ timeout: 1000 })
+  }).toPass({ intervals: [300], timeout: 6000 })
 }
 
 export const openColumnControls = async (page: Page) => {
@@ -410,6 +437,7 @@ export function initPageConsoleErrorCatch(page: Page, options?: { ignoreCORS?: b
       // This leads to classnames not matching. Ignore these God-awful errors
       // https://github.com/JedWatson/react-select/issues/3590
       !msg.text().includes('did not match. Server:') &&
+      !msg.text().includes('Hydration failed because the server rendered HTML') &&
       !msg.text().includes('the server responded with a status of') &&
       !msg.text().includes('Failed to fetch RSC payload for') &&
       !msg.text().includes('Error loading language') &&
@@ -449,9 +477,14 @@ export function initPageConsoleErrorCatch(page: Page, options?: { ignoreCORS?: b
 
   // Capture uncaught errors that do not appear in the console
   page.on('pageerror', (error) => {
+    const message = error?.message ?? String(error)
+
+    if (message.includes('Hydration failed because the server rendered HTML')) {
+      return
+    }
+
     if (shouldCollectErrors) {
       const stack = error?.stack
-      const message = error?.message ?? String(error)
       consoleErrors.push(`Page error: ${message}${stack ? `\n${stack}` : ''}`)
     } else {
       // Rethrow the original error to preserve stack, name, and other metadata

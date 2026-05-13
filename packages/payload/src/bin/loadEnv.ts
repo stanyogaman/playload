@@ -16,7 +16,6 @@ export function loadEnv(path?: string) {
   const { loadedEnvFiles } = loadEnvConfig(process.cwd(), dev)
 
   if (!loadedEnvFiles?.length) {
-    // use findUp to find the env file. So, run loadEnvConfig for every directory upwards
     findUpSync({
       // @ts-expect-error - vestiges of when tsconfig was not strict. Feel free to improve
       condition: (dir) => {

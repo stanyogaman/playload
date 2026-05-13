@@ -19,7 +19,11 @@ type RenderServerComponentFn = (args: {
 }) => React.ReactNode
 
 /**
- * Can be used to render both MappedComponents and React Components.
+ * @deprecated Import from `@payloadcms/next/elements/RenderServerComponent` instead.
+ * This export will be removed in a future major version.
+ * For framework-agnostic rendering, use `RenderClientComponent` from
+ * `@payloadcms/ui/elements/RenderServerComponent/clientOnly` or accept
+ * a `ComponentRenderer` parameter.
  */
 export const RenderServerComponent: RenderServerComponentFn = ({
   clientProps = {},
