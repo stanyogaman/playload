@@ -1,5 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { openListColumns, toggleColumn } from '__helpers/e2e/columns/index.js'
+import {
+  clickPillSelectorItem,
+  getPillSelectorItem,
+  openListColumns,
+  toggleColumn,
+} from '__helpers/e2e/columns/index.js'
 import { addListFilter, openListFilters } from '__helpers/e2e/filters/index.js'
 import { addGroupBy, clearGroupBy } from '__helpers/e2e/groupBy/index.js'
 import { openNav } from '__helpers/e2e/toggleNav.js'
@@ -99,7 +104,7 @@ describe('Query Presets', () => {
     await page.waitForURL(() => page.url() !== currentURL)
 
     await expect(
-      page.locator('button#select-preset', {
+      page.locator('#select-preset', {
         hasText: exactText(presetTitle),
       }),
     ).toBeVisible()
@@ -118,7 +123,7 @@ describe('Query Presets', () => {
     // Verify the Columns field is visible and has 4 selected pills (same as default columns in list view)
     const columnsField = editModal.locator('.query-preset-columns-field')
     await expect(columnsField).toBeVisible()
-    await expect(columnsField.locator('.pill-selector__pill--selected')).toHaveCount(4)
+    await expect(columnsField.locator('.chip--selected')).toHaveCount(4)
 
     await editModal.locator('button.doc-drawer__header-close').click()
     await expect(editModal).toBeHidden()
@@ -171,7 +176,7 @@ describe('Query Presets', () => {
     await page.waitForURL((url) => !regex.test(url.search), { timeout: TEST_TIMEOUT_LONG })
 
     await expect(
-      page.locator('button#select-preset', {
+      page.locator('#select-preset', {
         hasText: exactText('Select Preset'),
       }),
     ).toBeVisible()
@@ -193,7 +198,7 @@ describe('Query Presets', () => {
     })
 
     await expect(
-      page.locator('button#select-preset', {
+      page.locator('#select-preset', {
         hasText: exactText('Select Preset'),
       }),
     ).toBeVisible()
@@ -307,14 +312,12 @@ describe('Query Presets', () => {
 
     const { columnContainer } = await toggleColumn(page, { columnLabel: 'ID' })
 
-    const column = columnContainer.locator(`.pill-selector .pill-selector__pill`, {
-      hasText: exactText('ID'),
-    })
+    const column = getPillSelectorItem({ container: columnContainer, label: 'ID' })
 
     await page.locator('#reset-preset').click()
 
     await openListColumns(page, {})
-    await expect(column).toHaveClass(/pill-selector__pill--selected/)
+    await expect(column).toHaveClass(/chip--selected/)
   })
 
   test.skip('should only enter modified state when changes are made to an active preset', async ({
@@ -358,7 +361,7 @@ describe('Query Presets', () => {
     await drawer.locator('button.doc-drawer__header-close').click()
     await expect(drawer).toBeHidden()
 
-    await expect(page.locator('button#select-preset')).toHaveText(newTitle)
+    await expect(page.locator('#select-preset')).toHaveText(newTitle)
   })
 
   test('should not display query presets when admin.enableQueryPresets is not true', async ({
@@ -392,7 +395,7 @@ describe('Query Presets', () => {
     await page.waitForURL(() => page.url() !== currentURL)
 
     await expect(
-      page.locator('button#select-preset', {
+      page.locator('#select-preset', {
         hasText: exactText(presetTitle),
       }),
     ).toBeVisible()
@@ -664,19 +667,13 @@ describe('Query Presets', () => {
 
     const columnsField = modal.locator('.query-preset-columns-field')
     await expect(columnsField).toBeVisible()
-    let selectedCount = await columnsField.locator('.pill-selector__pill--selected').count()
+    let selectedCount = await columnsField.locator('.chip--selected').count()
     while (selectedCount > 0) {
-      await columnsField.locator('.pill-selector__pill--selected').first().click()
-      selectedCount = await columnsField.locator('.pill-selector__pill--selected').count()
+      await columnsField.locator('.chip--selected').first().locator('.chip__action').click()
+      selectedCount = await columnsField.locator('.chip--selected').count()
     }
-    await columnsField
-      .locator('.pill-selector__pill', { hasText: exactText('Text') })
-      .first()
-      .click()
-    await columnsField
-      .locator('.pill-selector__pill', { hasText: exactText('ID') })
-      .first()
-      .click()
+    await clickPillSelectorItem({ container: columnsField, label: 'Text' })
+    await clickPillSelectorItem({ container: columnsField, label: 'ID' })
 
     const groupByField = modal.locator('.query-preset-group-by-field')
     await expect(groupByField).toBeVisible()
@@ -696,9 +693,7 @@ describe('Query Presets', () => {
 
     await expect(page).toHaveURL(/preset=/)
     await expect(page).toHaveURL(/groupBy=text/)
-    await expect(
-      page.locator('button#select-preset', { hasText: exactText(presetTitle) }),
-    ).toBeVisible()
+    await expect(page.locator('#select-preset', { hasText: exactText(presetTitle) })).toBeVisible()
     await expect(page.locator('.group-by-header').first()).toBeVisible()
     await expect(
       page.locator('.collection-list .table th', { hasText: exactText('Text') }).first(),
@@ -717,7 +712,7 @@ describe('Query Presets', () => {
 
     // 2. Reload page
     await page.reload()
-    await expect(page.locator('button#select-preset')).toContainText(seededData.onlyMe.title)
+    await expect(page.locator('#select-preset')).toContainText(seededData.onlyMe.title)
 
     // 3. #save-preset button should NOT show (no modifications yet)
     await expect(page.locator('#save-preset')).toBeHidden()
@@ -784,7 +779,7 @@ describe('Query Presets', () => {
 
     // Verify the preset is selected in the preset selector
     await expect(
-      page.locator('button#select-preset', {
+      page.locator('#select-preset', {
         hasText: exactText(seededData.everyone.title),
       }),
     ).toBeVisible()
